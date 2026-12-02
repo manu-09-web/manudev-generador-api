@@ -1,0 +1,24 @@
+Generador de manu.dev - pruebas con curl (en PowerShell usar curl.exe)
+Antes: el CMS corriendo en el 8000 y el Generador en el 8001.
+
+1. Salud
+curl.exe -i http://localhost:8001/health
+
+2. Sincronizar con el CMS (la primera vez sale "hubo_cambios": true)
+curl.exe -i -X POST http://localhost:8001/api/v1/sync
+
+3. Sincronizar otra vez (si WordPress no cambió sale "hubo_cambios": false)
+curl.exe -i -X POST http://localhost:8001/api/v1/sync
+
+4. Ver una página generada (cambia PAGE_ID por el que regresó el paso 2)
+curl.exe -i http://localhost:8001/api/v1/pages/PAGE_ID
+curl.exe -i http://localhost:8001/api/v1/pages/PAGE_ID/content
+
+5. Verificar su huella SHA-256
+curl.exe -i http://localhost:8001/api/v1/pages/PAGE_ID/verify
+
+Errores
+6. Con el CMS apagado: 503
+curl.exe -i -X POST http://localhost:8001/api/v1/sync
+
+Para volver a generar todo: borra data/ultima_huella.txt y repite el paso 2.

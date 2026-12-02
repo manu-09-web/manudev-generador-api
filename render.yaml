@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: manudev-generador
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: GENERADOR_TOKEN
+        sync: false
+      - key: CMS_URL
+        sync: false
+      - key: CMS_TOKEN
+        sync: false
+      - key: VERCEL_TOKEN
+        sync: false
+      - key: VERCEL_PROJECT
+        value: manudev-blog
+      - key: METRICAS_URL_PUBLICA
+        sync: false
+      - key: BLOG_BEACON_KEY
+        sync: false
+      - key: METRICAS_SITIO
+        value: blog-manudev
