@@ -31,13 +31,23 @@
 
 ## PASO 3 DE 6: Modelado de Datos e Invariantes
 
-Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el sistema) y `@` no cambia después de crearse.
+Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura y `@` no cambia después de crearse.
 
 ### Entidad: `Construccion`
 
 **Estados:** `EN_PROCESO → LISTO` o `EN_PROCESO → FALLO`.
 
-**Atributos:** `build_id` (!#@ String), `status` (!# Enum), `started_at` (!#@ Timestamp), `finished_at` (?# Timestamp), `url` (?# String), `pages` (?# Integer), `error` (?# String).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `build_id` | String | `! # @` | Identificador de la construcción |
+| `status` | Enum | `! #` | Cómo va |
+| `started_at` | Timestamp | `! # @` | Cuándo empezó |
+| `finished_at` | Timestamp | `? #` | Cuándo terminó |
+| `url` | String | `? #` | Dirección del blog publicado |
+| `pages` | Integer | `? #` | Cuántas entradas incluyó |
+| `error` | String | `? #` | Motivo, si falló |
 
 - **Invariante 1:** Siempre se arma el blog completo con lo que esté `PUBLICADO` en ese momento. Por eso, si archivo una entrada, en la siguiente construcción ya no sale.
 - **Invariante 2:** Si el CMS o Vercel fallan, el estado pasa a `FALLO` y el motivo queda en `error`.
@@ -48,7 +58,20 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el s
 
 **Estados:** `GENERATING → COMPLETED` o `GENERATING → FAILED`.
 
-**Atributos:** `page_id` (!@ String; si no llega, lo genera el sistema), `document_id` (! String), `slug` (! String), `content_type` (? String), `status` (!# Enum), `build_id` (?# String), `output_url` (?# String), `source_snapshot` (!# Object), `created_at` (!#@ Timestamp), `updated_at` (!# Timestamp).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `page_id` | String | `! @` | Identificador de la página. Si no llega, lo genera el sistema |
+| `document_id` | String | `!` | Documento del CMS del que sale |
+| `slug` | String | `!` | Nombre único de la página |
+| `content_type` | String | `?` | Tipo de documento |
+| `status` | Enum | `! #` | Cómo va |
+| `build_id` | String | `? #` | Último trabajo que la generó |
+| `output_url` | String | `? #` | Ruta donde se lee el HTML |
+| `source_snapshot` | Object | `! #` | Copia del documento con la que se generó |
+| `created_at` | Timestamp | `! # @` | Cuándo se creó |
+| `updated_at` | Timestamp | `! #` | Última vez que cambió |
 
 - **Invariante 1:** El `slug` no se repite. Si llega uno que ya existe, se vuelve a generar la misma página y conserva su `page_id`.
 - **Invariante 2:** La página guarda la copia del documento con la que se generó.
@@ -58,7 +81,17 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el s
 
 **Estados:** `PROCESSING → COMPLETED` o `PROCESSING → FAILED`.
 
-**Atributos:** `build_id` (!#@ String), `page_id` (!#@ String), `engine` (!# Enum), `status` (!# Enum), `error_message` (?# String), `started_at` (!#@ Timestamp), `completed_at` (?# Timestamp).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `build_id` | String | `! # @` | Identificador del trabajo |
+| `page_id` | String | `! # @` | Página que se está generando |
+| `engine` | Enum | `! #` | Motor que se usa |
+| `status` | Enum | `! #` | Cómo va |
+| `error_message` | String | `? #` | Motivo, si falló |
+| `started_at` | Timestamp | `! # @` | Cuándo empezó |
+| `completed_at` | Timestamp | `? #` | Cuándo terminó |
 
 - **Invariante 1:** Si la compilación falla, el trabajo queda en `FAILED` con el motivo.
 
@@ -66,14 +99,34 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura (lo pone el s
 
 **Estados:** `HEALTHY`, `CORRUPTED` o `MISSING`.
 
-**Atributos:** `artifact_id` (!#@ String), `page_id` (!#@ String), `build_id` (!#@ String), `file_path` (!#@ String), `checksum_sha256` (!# String), `size_bytes` (!# Integer), `mime_type` (!# String), `status` (!# Enum), `created_at` (!#@ Timestamp).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `artifact_id` | String | `! # @` | Identificador del artefacto |
+| `page_id` | String | `! # @` | Página a la que pertenece |
+| `build_id` | String | `! # @` | Trabajo que lo generó |
+| `file_path` | String | `! # @` | Dónde está el archivo |
+| `checksum_sha256` | String | `! #` | Huella para saber si el archivo cambió |
+| `size_bytes` | Integer | `! #` | Tamaño del archivo |
+| `mime_type` | String | `! #` | Tipo de archivo (text/html) |
+| `status` | Enum | `! #` | Si está sano, dañado o no existe |
+| `created_at` | Timestamp | `! # @` | Cuándo se creó |
 
 - **Invariante 1:** Un artefacto está sano solo si su archivo existe y su huella SHA-256 coincide con la guardada.
 - **Invariante 2:** Antes de entregar el HTML siempre se comprueba la huella. Si el archivo falta o está dañado, se genera de nuevo con la instantánea.
 
 ### Objeto: `Bloque`
 
-**Atributos:** `block_id` (? String), `block_type` (! String), `order_index` (? Integer), `content_payload` (! Object), `style_config` (? Object).
+**Atributos:**
+
+| Atributo | Tipo | Símbolo | Qué es |
+|---|---|---|---|
+| `block_id` | String | `?` | Identificador del bloque |
+| `block_type` | String | `!` | Tipo de bloque |
+| `order_index` | Integer | `?` | Posición en el documento |
+| `content_payload` | Object | `!` | Contenido. Cambia según el tipo de bloque |
+| `style_config` | Object | `?` | Estilo propio del bloque |
 
 - **Invariante 1:** Los bloques se escriben según su `order_index`.
 
