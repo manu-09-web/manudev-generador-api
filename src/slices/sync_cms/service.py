@@ -1,33 +1,27 @@
-import json
 import uuid
 from datetime import datetime, timezone
 from typing import Dict, Any
-from src.config import DATA_DIR
-from .ports import SyncCmsPort, LectorCmsPort, PublicadorPort
-from .adapters.plantilla_blog import armar_sitio
-
-# Aquí se guarda el estado de la última construcción, para que el panel pueda consultarlo
-ARCHIVO_ESTADO = DATA_DIR / "ultima_construccion.json"
+from .ports import SyncCmsPort, LectorCmsPort, PublicadorPort, ArmadorPort, EstadoConstruccionPort
 
 def _ahora() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 class SyncCmsService(SyncCmsPort):
-    def __init__(self, lector_cms: LectorCmsPort, publicador: PublicadorPort):
+    def __init__(self, lector_cms: LectorCmsPort, armar_sitio: ArmadorPort, publicador: PublicadorPort,
+                 estado: EstadoConstruccionPort):
         self.lector_cms = lector_cms
+        self.armar_sitio = armar_sitio
         self.publicador = publicador
-
-    def _guardar(self, estado: Dict[str, Any]) -> None:
-        ARCHIVO_ESTADO.write_text(json.dumps(estado), encoding="utf-8")
+        self.estado = estado
 
     def ultima(self) -> Dict[str, Any] | None:
-        return json.loads(ARCHIVO_ESTADO.read_text(encoding="utf-8")) if ARCHIVO_ESTADO.exists() else None
+        return self.estado.leer()
 
     def iniciar(self) -> Dict[str, Any]:
         """Registra la construcción como EN_PROCESO; el trabajo real lo hace ejecutar() en segundo plano."""
         estado = {"build_id": f"site-{uuid.uuid4().hex[:12]}", "status": "EN_PROCESO",
                   "started_at": _ahora(), "finished_at": None, "url": None, "pages": None, "error": None}
-        self._guardar(estado)
+        self.estado.guardar(estado)
         return estado
 
     def ejecutar(self, build_id: str) -> None:
@@ -37,7 +31,7 @@ class SyncCmsService(SyncCmsPort):
             tema = self.lector_cms.tema()
             css = self.lector_cms.css()
             entradas = self.lector_cms.entradas_publicadas()
-            archivos = armar_sitio(ajustes, tema, css, entradas)
+            archivos = self.armar_sitio(ajustes, tema, css, entradas)
             url = self.publicador.publicar(archivos)
             estado.update(status="LISTO", url=url, pages=len(entradas))
         except Exception as e:
@@ -46,4 +40,4 @@ class SyncCmsService(SyncCmsPort):
         # Si mientras tanto empezó otra construcción, esta ya no se reporta
         if (self.ultima() or {}).get("build_id") == build_id:
             estado["finished_at"] = _ahora()
-            self._guardar(estado)
+            self.estado.guardar(estado)

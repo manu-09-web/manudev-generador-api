@@ -1,24 +1,42 @@
 Generador de manu.dev - pruebas con curl (en PowerShell usar curl.exe)
-Antes: el CMS corriendo en el 8000 y el Generador en el 8001.
+Antes: el CMS corriendo en el 8080 y el Generador en el 8001.
 
 1. Salud
 curl.exe -i http://localhost:8001/health
 
-2. Sincronizar con el CMS (la primera vez sale "hubo_cambios": true)
-curl.exe -i -X POST http://localhost:8001/api/v1/sync
+BLOG COMPLETO (con token)
+2. Armar el blog (202, status EN_PROCESO)
+curl.exe -i -X POST http://localhost:8001/api/v1/sites/build -H "Authorization: Bearer dev-generador-token"
 
-3. Sincronizar otra vez (si WordPress no cambió sale "hubo_cambios": false)
-curl.exe -i -X POST http://localhost:8001/api/v1/sync
+3. Ver cómo va (EN_PROCESO, LISTO o FALLO)
+curl.exe -i http://localhost:8001/api/v1/sites/builds/latest -H "Authorization: Bearer dev-generador-token"
 
-4. Ver una página generada (cambia PAGE_ID por el que regresó el paso 2)
-curl.exe -i http://localhost:8001/api/v1/pages/PAGE_ID
-curl.exe -i http://localhost:8001/api/v1/pages/PAGE_ID/content
+4. Ver el blog en el navegador (solo si no hay VERCEL_TOKEN)
+http://localhost:8001/sitio/
 
-5. Verificar su huella SHA-256
-curl.exe -i http://localhost:8001/api/v1/pages/PAGE_ID/verify
+PÁGINAS SUELTAS (sin token)
+5. Generar una página (201)
+curl.exe -i -X POST http://localhost:8001/api/v1/pages -H "Content-Type: application/json" --data "@tests/pagina.json"
 
-Errores
-6. Con el CMS apagado: 503
-curl.exe -i -X POST http://localhost:8001/api/v1/sync
+6. Verla, leer su HTML y verificar su huella
+curl.exe -i http://localhost:8001/api/v1/pages/page-prueba
+curl.exe -i http://localhost:8001/api/v1/pages/page-prueba/content
+curl.exe -i http://localhost:8001/api/v1/pages/page-prueba/verify
 
-Para volver a generar todo: borra data/ultima_huella.txt y repite el paso 2.
+7. Volver a generarla (cambia el build_id)
+curl.exe -i -X POST http://localhost:8001/api/v1/pages/page-prueba/rebuild
+
+8. Ver el trabajo (cambia BUILD_ID por el que regresó el paso 7)
+curl.exe -i http://localhost:8001/api/v1/builds/BUILD_ID
+
+ERRORES
+9. Sin token: 401
+curl.exe -i -X POST http://localhost:8001/api/v1/sites/build
+
+10. Página que no existe: 404
+curl.exe -i http://localhost:8001/api/v1/pages/no-existe
+
+11. Datos incompletos: 422
+curl.exe -i -X POST http://localhost:8001/api/v1/pages -H "Content-Type: application/json" --data "{}"
+
+12. Con el CMS apagado: el paso 2 responde 202 y el paso 3 dice FALLO con el motivo

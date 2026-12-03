@@ -12,10 +12,15 @@ from src.slices.compile_artifact.service import CompileArtifactService
 from src.slices.manage_artifacts.service import ManageArtifactsService
 from src.adapters.driving.router import router, set_dependencies
 from src.adapters.driving.sync_router import router as sync_router, set_sync_service
+from src.core.entities import EngineType
+from src.slices.generate_sources.adapters import AstroSourceTransformer, HugoSourceTransformer, QuartoSourceTransformer
+from src.slices.compile_artifact.adapters import AstroCompilerAdapter, HugoCompilerAdapter, QuartoCompilerAdapter
 from src.slices.sync_cms.service import SyncCmsService
 from src.slices.sync_cms.adapters.cms_manudev import CmsManudevAdapter
 from src.slices.sync_cms.adapters.vercel_api import VercelApiAdapter
 from src.slices.sync_cms.adapters.carpeta_local import CarpetaLocalAdapter, CARPETA_SITIO
+from src.slices.sync_cms.adapters.estado_en_archivo import EstadoEnArchivoAdapter
+from src.slices.sync_cms.adapters.plantilla_blog import armar_sitio
 from src.config import VERCEL_TOKEN
 from fastapi.staticfiles import StaticFiles
 
@@ -48,11 +53,23 @@ page_repo = SqlitePageRepository()
 artifact_repo = SqliteArtifactRepository()
 storage = LocalStorageAdapter()
 
-generate_service = GenerateSourcesService(storage_port=storage)
+generate_service = GenerateSourcesService(
+    storage_port=storage,
+    transformers={
+        EngineType.ASTRO: AstroSourceTransformer(),
+        EngineType.HUGO: HugoSourceTransformer(),
+        EngineType.QUARTO: QuartoSourceTransformer(),
+    }
+)
 compile_service = CompileArtifactService(
     storage_port=storage,
     artifact_repo=artifact_repo,
-    build_repo=page_repo
+    build_repo=page_repo,
+    compilers={
+        EngineType.ASTRO: AstroCompilerAdapter(),
+        EngineType.HUGO: HugoCompilerAdapter(),
+        EngineType.QUARTO: QuartoCompilerAdapter(),
+    }
 )
 manage_service = ManageArtifactsService(
     artifact_repo=artifact_repo,
@@ -73,7 +90,9 @@ set_dependencies(
 # Con VERCEL_TOKEN el blog se sube a Vercel; sin él se queda en dist/sitio (para probar en local)
 set_sync_service(SyncCmsService(
     lector_cms=CmsManudevAdapter(),
+    armar_sitio=armar_sitio,
     publicador=VercelApiAdapter() if VERCEL_TOKEN else CarpetaLocalAdapter(),
+    estado=EstadoEnArchivoAdapter(),
 ))
 
 app.include_router(router)

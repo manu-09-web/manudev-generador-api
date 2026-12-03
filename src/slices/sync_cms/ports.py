@@ -20,6 +20,20 @@ class PublicadorPort(Protocol):
         """Recibe {ruta: contenido} y regresa la URL donde quedó el blog"""
         ...
 
+class ArmadorPort(Protocol):
+    """Puerto de salida: convertir los datos del CMS en los archivos del blog"""
+    def __call__(self, ajustes: Dict[str, Any], tema: Dict[str, Any], css: str,
+                 entradas: List[Dict[str, Any]]) -> Dict[str, str]:
+        ...
+
+class EstadoConstruccionPort(Protocol):
+    """Puerto de salida: recordar cómo va la última construcción"""
+    def guardar(self, estado: Dict[str, Any]) -> None:
+        ...
+
+    def leer(self) -> Dict[str, Any] | None:
+        ...
+
 class SyncCmsPort(Protocol):
     """Puerto de entrada: armar el blog con lo publicado en el CMS y publicarlo"""
     def iniciar(self) -> Dict[str, Any]:

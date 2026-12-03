@@ -1,7 +1,7 @@
 """Arma el blog público: una página de inicio, una página por entrada, RSS y 404.
 El CSS viene del CMS (lo arma a partir de la plantilla elegida como tema); aquí solo va el HTML.
 Las rutas son relativas para que funcione igual en Vercel que en /sitio/ (local).
-El panel tiene una copia de este HTML para su vista previa (src/componentes/MuestraBlog.tsx)."""
+El panel tiene una copia de este HTML para su vista previa (src/plantillas/view/MuestraBlog.tsx)."""
 import html
 from datetime import datetime
 from typing import Any, Dict, List

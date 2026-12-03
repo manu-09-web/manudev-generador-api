@@ -9,7 +9,8 @@ class CanvasBlockSchema(BaseModel):
     style_config: Optional[Dict[str, Any]] = None
 
 class PageCreationPayload(BaseModel):
-    page_id: Optional[str] = None
+    # Es el nombre de la carpeta donde se guarda: sin diagonales ni puntos para no salirse de ella
+    page_id: Optional[str] = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     document_id: str
     slug: str
     content_type: str = "DEV_BLOG"

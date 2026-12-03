@@ -1,3 +1,4 @@
+import logging
 import uuid
 from typing import Optional
 from fastapi import APIRouter, HTTPException, BackgroundTasks, Response, Depends, status
@@ -11,24 +12,24 @@ from src.adapters.driving.schemas import (
     BuildResponse,
     IntegrityResponse
 )
-from src.adapters.driven.sqlite_page_repository import SqlitePageRepository
-from src.adapters.driven.sqlite_artifact_repository import SqliteArtifactRepository
 from src.slices.generate_sources.ports import GenerateSourcesPort
 from src.slices.compile_artifact.ports import CompileArtifactPort
-from src.slices.manage_artifacts.ports import ManageArtifactsPort
+from src.slices.manage_artifacts.ports import ManageArtifactsPort, PageRepositoryPort, ArtifactQueryPort
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1")
 
 # Dependencies injection container references (initialized in main.py)
-_page_repo: Optional[SqlitePageRepository] = None
-_artifact_repo: Optional[SqliteArtifactRepository] = None
+_page_repo: Optional[PageRepositoryPort] = None
+_artifact_repo: Optional[ArtifactQueryPort] = None
 _generate_service: Optional[GenerateSourcesPort] = None
 _compile_service: Optional[CompileArtifactPort] = None
 _manage_service: Optional[ManageArtifactsPort] = None
 
 def set_dependencies(
-    page_repo: SqlitePageRepository,
-    artifact_repo: SqliteArtifactRepository,
+    page_repo: PageRepositoryPort,
+    artifact_repo: ArtifactQueryPort,
     generate_service: GenerateSourcesPort,
     compile_service: CompileArtifactPort,
     manage_service: ManageArtifactsPort
@@ -41,16 +42,22 @@ def set_dependencies(
     _manage_service = manage_service
 
 def _run_pipeline(page_id: str, snapshot: dict, build_id: str):
-    # Slice 1: Generate sources
-    bundle = _generate_service.execute(snapshot)
-    # Slice 2: Compile artifact
-    artifact, build_job = _compile_service.execute(bundle, build_id)
+    final_status = PageStatus.COMPLETED
+    try:
+        # Slice 1: Generate sources
+        bundle = _generate_service.execute(snapshot)
+        # Slice 2: Compile artifact
+        _compile_service.execute(bundle, build_id)
+    except Exception:
+        # The 202 was already sent: the failure must be visible in GET /pages/{id}
+        logger.exception("Background build %s failed", build_id)
+        final_status = PageStatus.FAILED
     # Update page record
     page = _page_repo.get_page(page_id)
     if page:
         page.build_id = build_id
         page.output_url = f"/api/v1/pages/{page_id}/content"
-        page.status = PageStatus.COMPLETED
+        page.status = final_status
         _page_repo.save_page(page)
 
 @router.post("/pages", response_model=PageResponse)

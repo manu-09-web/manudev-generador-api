@@ -1,176 +1,119 @@
-# Static Pages Generator (static_pages_generator)
+# manu.dev · API del Generador
 
-Worker autónomo de compilación estática y repositorio de entrega de artefactos web para arquitecturas headless y desacopladas. Diseñado bajo Vertical Slice Architecture y Puertos y Adaptadores (Arquitectura Hexagonal).
+Servicio hecho con **FastAPI** que lee del CMS las entradas publicadas, arma el blog completo en HTML y lo sube a
+**Vercel**. También genera páginas sueltas y comprueba que sus archivos no estén dañados.
+Parte del generador proporcionado por el profesor y conserva su **arquitectura hexagonal por rebanadas**.
 
----
+- **Documentación de la API:** [PDF](docs/Especificacion_API_Generador_v1.pdf) · [Markdown](docs/Especificacion_API_Generador_v1.md)
+- **Contrato OpenAPI:** [api/openapi.yaml](api/openapi.yaml)
+- **API del CMS:** [manudev-cms-api](https://github.com/manu-09-web/manudev-cms-api)
 
-## Rol en el Ecosistema
+| Puerto | Token de desarrollo | Datos |
+|---|---|---|
+| 8001 | `dev-generador-token` (variable `GENERADOR_TOKEN`) | SQLite y archivos en disco |
 
-Conforme a la especificación de arquitectura, este servicio actúa como Consumidor / Worker:
-- Recibe instantáneas inmutables de documentos publicados (frozen_template, canvas_blocks, metadata_values).
-- Responde sincrónicamente (201 Created) para compilaciones rápidas (< 10s) o asíncronamente (202 Accepted) para trabajos pesados.
-- Gestiona la integridad criptográfica (SHA-256) de los artefactos y su auto-reparación a partir de snapshots.
-- Puerto de servicio estándar: 8001 (coexiste con CMS en 8080 y Métricas en 8000).
+## Estructura
 
----
+Una petición entra por un **adaptador de entrada**, la atiende el **servicio** de una rebanada y el servicio usa
+**puertos** (contratos) para llegar a los **adaptadores de salida**. `main.py` decide qué adaptador cumple cada puerto.
 
-## Adaptación para manu.dev
+| Parte | Carpeta | Equivale a |
+|---|---|---|
+| Adaptadores de entrada | `src/adapters/driving/` | Controllers |
+| Servicios | `src/slices/*/service.py` | Services |
+| Adaptadores de salida | `src/adapters/driven/` y `src/slices/*/adapters/` | Repositories |
+| Entidades | `src/core/` | Models |
 
-Este generador se conectó al **CMS de manu.dev** (la API que lee los posts de WordPress).
-Se agregó una rebanada nueva, `src/slices/sync_cms/`:
-
-| Archivo | Qué hace |
-| :--- | :--- |
-| `ports.py` | Los contratos: leer el CMS, avisar a Vercel y sincronizar |
-| `adapters/cms_manudev.py` | Pide al CMS la huella (`/api/v1/cambios`) y las entradas |
-| `adapters/vercel_deploy_hook.py` | Avisa a Vercel para reconstruir el blog en Astro |
-| `service.py` | Si la huella cambió, genera una página por entrada y avisa a Vercel |
-
-La ruta nueva es `POST /api/v1/sync` (en `src/adapters/driving/sync_router.py`).
-
-| Variable | Por defecto | Para qué |
-| :--- | :--- | :--- |
-| CMS_URL | http://localhost:8000 | Dirección del CMS |
-| CMS_TOKEN | dev-cms-token | Token del CMS |
-| VERCEL_DEPLOY_HOOK | (vacío) | URL del Deploy Hook; vacío = no avisa a Vercel |
-
-Las pruebas están en `pruebas-curl.txt`.
-
----
-
-## Características Principales
-
-- **Arquitectura Hexagonal + Vertical Slices:** Separación modular en rebanadas funcionales autosuficientes (generate_sources, compile_artifact, manage_artifacts).
-- **Soporte Multi-Motor (Pluggable SSG):** Capacidad para compilar estructuras intermedias a motores estáticos modernos como Astro, Hugo y Quarto.
-- **Doble Modo Operativo (SLA Dinámico):**
-  - Sincrónico (201 Created): Retorna el artefacto terminado en menos de 10 segundos.
-  - Asíncrono (202 Accepted): Procesa compilaciones extensas en background retornando un identificador de seguimiento (build_id).
-- **Garantía de Integridad Criptográfica (SHA-256):** Cada artefacto compilado es verificado con hash criptográfico y validado contra disco.
-- **Auto-Recuperación de Artefactos:** Si un archivo HTML físico se pierde o corrompe en disco, el endpoint de servicio lo reconstruye de forma transparente utilizando el snapshot original.
-- **Autonomía Total:** Almacenamiento local mediante SQLite y carpetas de artefactos sin requerir bases de datos pesadas externas.
-
----
-
-## Instalación y Despliegue
-
-Este repositorio es totalmente autónomo y puede ejecutarse bajo cualquiera de los siguientes 3 escenarios:
-
-### Escenario 1: Python Nativo con Uvicorn (Desarrollo Local)
-
-Ideal para desarrollo local y ejecución directa sobre el sistema operativo host.
-
-```bash
-# 1. Clonar el repositorio y entrar al directorio
-git clone <url-del-repositorio> static-pages-generator
-cd static-pages-generator
-
-# 2. Crear y activar entorno virtual
-python -m venv venv
-
-# En Windows:
-.\venv\Scripts\activate
-# En Linux / macOS:
-source venv/bin/activate
-
-# 3. Instalar dependencias
-pip install -r requirements.txt
-
-# 4. Iniciar el servidor (Puerto 8001 por defecto)
-uvicorn src.main:app --host 0.0.0.0 --port 8001 --reload
+```
+static-sites-generator/
+├── src/
+│   ├── main.py                          ← arma la app y conecta puertos con adaptadores
+│   ├── config.py                        ← variables de entorno
+│   ├── core/
+│   │   ├── entities.py                  ← Page, BuildJob, Artifact, CanvasBlock...
+│   │   └── errors.py
+│   ├── adapters/
+│   │   ├── driving/                     ← lo que entra (HTTP)
+│   │   │   ├── sync_router.py           ← /sites: blog completo
+│   │   │   ├── router.py                ← /pages y /builds: páginas sueltas
+│   │   │   └── schemas.py               ← forma de las peticiones y respuestas
+│   │   └── driven/                      ← lo que sale (datos)
+│   │       ├── sqlite_page_repository.py
+│   │       ├── sqlite_artifact_repository.py
+│   │       └── local_storage_adapter.py
+│   ├── slices/                          ← una carpeta por función
+│   │   ├── sync_cms/                    ← blog completo (agregada para manu.dev)
+│   │   │   ├── ports.py
+│   │   │   ├── service.py
+│   │   │   └── adapters/
+│   │   │       ├── cms_manudev.py       ← lee el CMS
+│   │   │       ├── plantilla_blog.py    ← arma el HTML, el RSS y el 404
+│   │   │       ├── vercel_api.py        ← sube los archivos a Vercel
+│   │   │       ├── carpeta_local.py     ← los deja en dist/sitio si no hay token
+│   │   │       └── estado_en_archivo.py ← guarda el estado de la última construcción
+│   │   ├── generate_sources/            ← escribe los archivos intermedios
+│   │   │   ├── ports.py   service.py
+│   │   │   └── adapters/                ← astro, hugo y quarto
+│   │   ├── compile_artifact/            ← compila a HTML y calcula la huella SHA-256
+│   │   │   ├── ports.py   service.py
+│   │   │   └── adapters/                ← astro, hugo y quarto
+│   │   └── manage_artifacts/            ← entrega, verifica y repara
+│   │       └── ports.py   service.py
+│   └── shared/                          ← conexión a SQLite y manejo de archivos
+├── api/openapi.yaml                     ← contrato generado desde el código
+├── docs/                                ← especificación de la API
+├── tests/test_api.py
+├── pruebas-curl.txt
+├── Dockerfile   docker-compose.yml   render.yaml
+└── requirements.txt
 ```
 
-- Swagger UI interactivo: http://localhost:8001/docs
-- Health check: http://localhost:8001/health
-
----
-
-### Escenario 2: WSLC (Windows Subsystem for Linux Containers)
-
-Permite construir y ejecutar el contenedor directamente mediante el CLI nativo de Microsoft wslc, sin necesidad de instalar Docker Desktop ni daemons adicionales:
+## Instalar y correr
 
 ```powershell
-# 1. Situarse en la carpeta del repositorio
-cd static-pages-generator
-
-# 2. Construir la imagen de contenedor
-wslc build -t static-pages-generator:latest .
-
-# 3. Ejecutar el contenedor en segundo plano (puerto 8001)
-wslc run -d --name static-worker -p 8001:8001 -e PORT=8001 static-pages-generator:latest
-
-# 4. Monitorear logs y estado
-wslc list
-wslc logs static-worker
-
-# 5. Detener y remover contenedor
-wslc stop static-worker
-wslc remove static-worker
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python -m uvicorn src.main:app --port 8001 --reload
 ```
 
----
+Documentación interactiva: http://localhost:8001/docs · Pruebas: `pruebas-curl.txt`.
 
-### Escenario 3: Docker / Docker Compose
+Con Docker: `docker compose up -d --build`.
 
-Para despliegues estándar basados en contenedores OCI:
+## Rutas
 
-#### Usando Docker CLI directo:
-```bash
-# Construir imagen
-docker build -t static-pages-generator:latest .
+| # | Método y ruta | Qué hace | Token |
+|---|---|---|---|
+| 1 | `POST /api/v1/sites/build` | Armar el blog completo y subirlo (202) | Sí |
+| 2 | `GET /api/v1/sites/builds/latest` | Estado de la última construcción | Sí |
+| 3 | `POST /api/v1/pages` | Generar una página suelta (201, o 202 con `async_mode`) | No |
+| 4 | `GET /api/v1/pages/{page_id}` | Ver una página | No |
+| 5 | `GET /api/v1/pages/{page_id}/content` | Leer su HTML (se repara si está dañado) | No |
+| 6 | `GET /api/v1/pages/{page_id}/verify` | Verificar su huella SHA-256 | No |
+| 7 | `POST /api/v1/pages/{page_id}/rebuild` | Volver a generarla | No |
+| 8 | `GET /api/v1/builds/{build_id}` | Ver un trabajo de compilación | No |
+| 9 | `GET /health` | Saber si el servicio está encendido | No |
 
-# Ejecutar contenedor persistiendo artefactos y datos
-docker run -d --name static-service \
-  -p 8001:8001 \
-  -e PORT=8001 \
-  -v $(pwd)/dist:/app/dist \
-  -v $(pwd)/data:/app/data \
-  static-pages-generator:latest
-```
+## Variables de entorno
 
-#### Usando Docker Compose autónomo:
-```bash
-docker-compose up -d --build
-```
+Se pueden poner en un archivo `.env`, que **no se sube a GitHub**.
 
----
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `GENERADOR_TOKEN` | `dev-generador-token` | Token que manda el CMS |
+| `CMS_URL` | `http://127.0.0.1:8080` | Dirección del CMS |
+| `CMS_TOKEN` | `dev-cms-token` | Token para leer el CMS |
+| `VERCEL_TOKEN` | (vacío) | Para subir el blog. Vacío: se queda en `/sitio/` |
+| `VERCEL_PROJECT` | `manudev-blog` | Proyecto de Vercel donde se publica |
+| `VERCEL_TEAM_ID` | (vacío) | Solo si el proyecto es de un equipo |
+| `METRICAS_URL_PUBLICA` | `http://127.0.0.1:8002` | De dónde carga el blog `beacon.js` |
+| `BLOG_BEACON_KEY` | clave de desarrollo | Clave pública del blog en Métricas |
+| `METRICAS_SITIO` | `blog-manudev` | Nombre del sitio en Métricas |
+| `DATA_DIR`, `STORAGE_DIR`, `SOURCES_DIR`, `SQLITE_DB_PATH` | `data`, `dist`, `sources`, `data/data.db` | Dónde se guarda todo |
 
-## Configuración y Variables de Entorno
+## Pruebas
 
-| Variable | Valor por Defecto | Descripción |
-| :--- | :--- | :--- |
-| PORT | 8001 | Puerto HTTP donde escucha el servicio |
-| HOST | 0.0.0.0 | Interfaz de enlace de red |
-| DATA_DIR | ./data | Directorio para base de datos SQLite y registros |
-| STORAGE_DIR | ./dist | Directorio de almacenamiento de artefactos finales generados |
-| SOURCES_DIR | ./sources | Directorio donde se generan los archivos fuente temporales |
-| TEMPLATES_DIR | ./templates | Directorio de plantillas base de los motores estáticos |
-| SQLITE_DB_PATH | ./data/data.db | Ruta del archivo de base de datos SQLite |
-
----
-
-## Catálogo de la API REST
-
-| Método | Ruta | Descripción |
-| :--- | :--- | :--- |
-| POST | /api/v1/pages | Recibe la instantánea del documento (bloques, metadata, layout). Genera fuentes y compila el artefacto HTML. Retorna 201 Created (sincrónico) o 202 Accepted (asíncrono). |
-| GET | /api/v1/pages/{id} | Retorna el estado del artefacto, checksum SHA-256, URL de salida y metadata de compilación. |
-| GET | /api/v1/pages/{id}/content | Sirve el contenido HTML final del artefacto compilado. Si el archivo físico falta en disco, ejecuta auto-recuperación transparente desde el snapshot. |
-| GET | /api/v1/pages/{id}/verify | Valida la integridad criptográfica en disco contra la base de datos (SHA-256), permitiendo reparación manual o automática (?auto_repair=true). |
-| POST | /api/v1/pages/{id}/rebuild | Fuerza una recompilación limpia del sitio web utilizando la instantánea original inmutable. |
-| GET | /api/v1/builds/{id} | Consulta el progreso y estado de un trabajo de compilación en segundo plano (PENDING, PROCESSING, COMPLETED, FAILED). |
-| GET | /health | Diagnóstico de salud operativo del servicio. |
-
----
-
-## Pruebas Automatizadas
-
-```bash
-# Ejecutar suite con pytest
-pytest tests -v
-
-# Ejecutar pruebas con unittest nativo
-python -m unittest tests/test_api.py
-
-# Script de prueba de generación multilínea
-python generate_via_api.py
+```powershell
+python -m unittest tests.test_api
 ```

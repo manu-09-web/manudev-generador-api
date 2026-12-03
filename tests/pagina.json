@@ -1,0 +1,11 @@
+{
+  "page_id": "page-prueba",
+  "document_id": "doc-prueba",
+  "slug": "pagina-de-prueba",
+  "content_type": "DEV_BLOG",
+  "canvas_blocks": [
+    { "block_type": "HEADING", "order_index": 1, "content_payload": { "level": 2, "text": "Hola" } },
+    { "block_type": "PARAGRAPH", "order_index": 2, "content_payload": { "text": "Esta es una prueba." } }
+  ],
+  "metadata_values": { "title": "Página de prueba" }
+}

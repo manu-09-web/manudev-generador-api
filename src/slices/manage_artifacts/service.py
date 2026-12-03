@@ -2,19 +2,16 @@ import uuid
 from typing import Dict, Any, Tuple
 from src.core.entities import Artifact, ArtifactStatus, PageStatus
 from src.core.errors import PageNotFoundError, ArtifactNotFoundError, ArtifactCorruptedError
-from src.adapters.driven.sqlite_artifact_repository import SqliteArtifactRepository
-from src.adapters.driven.sqlite_page_repository import SqlitePageRepository
-from src.adapters.driven.local_storage_adapter import LocalStorageAdapter
 from src.slices.generate_sources.ports import GenerateSourcesPort
 from src.slices.compile_artifact.ports import CompileArtifactPort
-from .ports import ManageArtifactsPort
+from .ports import ManageArtifactsPort, PageRepositoryPort, ArtifactQueryPort, ArtifactFilePort
 
 class ManageArtifactsService(ManageArtifactsPort):
     def __init__(
         self,
-        artifact_repo: SqliteArtifactRepository,
-        page_repo: SqlitePageRepository,
-        storage: LocalStorageAdapter,
+        artifact_repo: ArtifactQueryPort,
+        page_repo: PageRepositoryPort,
+        storage: ArtifactFilePort,
         generate_service: GenerateSourcesPort,
         compile_service: CompileArtifactPort
     ):

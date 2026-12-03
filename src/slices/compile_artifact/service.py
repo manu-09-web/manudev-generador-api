@@ -11,23 +11,19 @@ from src.core.entities import (
 )
 from src.core.errors import UnsupportedEngineError, BuildExecutionError
 from .ports import CompileArtifactPort, CompilerEnginePort, ArtifactStoragePort, ArtifactRepositoryPort, BuildRepositoryPort
-from .adapters import AstroCompilerAdapter, HugoCompilerAdapter, QuartoCompilerAdapter
 
 class CompileArtifactService(CompileArtifactPort):
     def __init__(
         self,
         storage_port: ArtifactStoragePort,
         artifact_repo: ArtifactRepositoryPort,
-        build_repo: BuildRepositoryPort
+        build_repo: BuildRepositoryPort,
+        compilers: Dict[EngineType, CompilerEnginePort]
     ):
         self.storage = storage_port
         self.artifact_repo = artifact_repo
         self.build_repo = build_repo
-        self.compilers: Dict[EngineType, CompilerEnginePort] = {
-            EngineType.ASTRO: AstroCompilerAdapter(),
-            EngineType.HUGO: HugoCompilerAdapter(),
-            EngineType.QUARTO: QuartoCompilerAdapter(),
-        }
+        self.compilers = compilers
 
     def execute(self, bundle: SourceBundle, build_id: str) -> Tuple[Artifact, BuildJob]:
         build_job = BuildJob(

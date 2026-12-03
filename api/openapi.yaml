@@ -1,305 +1,446 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
-  title: static_pages_generator API
-  description: >
-    API de soporte para generación, repositorio y ciclo de vida de páginas estáticas.
-    Recibe instantáneas del cms-core-api (pipeline de compilación estática), compila
-    con Astro / Quarto / Hugo y gestiona publish / archive / delete de artefactos.
-  version: 1.0.0
-  contact:
-    name: Pipeline de Compilación Estática
-
-servers:
-  - url: http://localhost:8080/api/v1
-    description: Servidor local de desarrollo
-
+  title: static_pages_generator
+  description: Hexagonal & Vertical Slice Static Page Generator Pipeline
+  version: 2.0.0
 paths:
-  /pages:
+  /api/v1/pages:
     post:
-      summary: Generar página estática desde payload CMS
-      description: >
-        Recibe la instantánea del documento (frozen_template, canvas_blocks,
-        metadata_values, slug, content_type) igual que el pipeline del CMS.
-        Crea un build asíncrono. Si excede 10s devuelve 202.
-      operationId: createPage
+      summary: Create Page
+      operationId: create_page_api_v1_pages_post
       requestBody:
-        required: true
         content:
           application/json:
             schema:
               $ref: '#/components/schemas/PageCreationPayload'
+        required: true
       responses:
-        '201':
-          description: Creado inmediatamente (motor rápido o caché)
+        '200':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
-        '202':
-          description: Aceptado para procesamiento asíncrono
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Page'
+                $ref: '#/components/schemas/PageResponse'
         '422':
-          description: Payload inválido o template no soportado
-        '409':
-          description: Conflicto (slug duplicado, documento no publicado, etc.)
-
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/pages/{page_id}:
     get:
-      summary: Listar páginas generadas
-      operationId: listPages
+      summary: Get Page
+      operationId: get_page_api_v1_pages__page_id__get
       parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [GENERATING, PUBLISHED, ARCHIVED, FAILED]
-        - name: content_type
-          in: query
-          schema:
-            type: string
-        - name: cursor
-          in: query
-          schema:
-            type: string
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            default: 20
-      responses:
-        '200':
-          description: Lista paginada
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/PageList'
-
-  /pages/{page_id}:
-    parameters:
       - name: page_id
         in: path
         required: true
         schema:
           type: string
-          format: uuid
-    get:
-      summary: Obtener página generada
-      operationId: getPage
+          title: Page Id
       responses:
         '200':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
-        '404':
-          description: Página no encontrada
-
-    delete:
-      summary: Eliminar artefacto estático
-      operationId: deletePage
-      description: Solo permitido si no está PUBLISHED ni ARCHIVED (política de soporte).
-      responses:
-        '204':
-          description: Eliminado
-        '409':
-          description: No se puede eliminar (publicado o archivado)
-
-  /pages/{page_id}/content:
-    parameters:
+                $ref: '#/components/schemas/PageResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/pages/{page_id}/content:
+    get:
+      summary: Get Page Content
+      operationId: get_page_content_api_v1_pages__page_id__content_get
+      parameters:
       - name: page_id
         in: path
         required: true
         schema:
           type: string
-          format: uuid
-    get:
-      summary: Descargar HTML / landing renderizada
-      operationId: getPageContent
+          title: Page Id
       responses:
         '200':
-          description: Contenido HTML
+          description: Successful Response
           content:
             text/html:
               schema:
                 type: string
-        '404':
-          description: No generado o no encontrado
-
-  /pages/{page_id}/publish:
-    parameters:
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/pages/{page_id}/verify:
+    get:
+      summary: Verify Page Integrity
+      operationId: verify_page_integrity_api_v1_pages__page_id__verify_get
+      parameters:
       - name: page_id
         in: path
         required: true
         schema:
           type: string
-          format: uuid
-    post:
-      summary: Publicar página (hacer pública)
-      operationId: publishPage
-      description: Solo si build está COMPLETED.
+          title: Page Id
+      - name: auto_repair
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: true
+          title: Auto Repair
       responses:
         '200':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
-        '409':
-          description: No se puede publicar (build fallido o ya publicado)
-
-  /pages/{page_id}/archive:
-    parameters:
+                $ref: '#/components/schemas/IntegrityResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/pages/{page_id}/rebuild:
+    post:
+      summary: Rebuild Page
+      operationId: rebuild_page_api_v1_pages__page_id__rebuild_post
+      parameters:
       - name: page_id
         in: path
         required: true
         schema:
           type: string
-          format: uuid
-    post:
-      summary: Archivar página (terminal)
-      operationId: archivePage
+          title: Page Id
       responses:
         '200':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Page'
-        '409':
-          description: Ya archivado o no publicado
-
-  /builds/{build_id}:
-    parameters:
+                $ref: '#/components/schemas/PageResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/builds/{build_id}:
+    get:
+      summary: Get Build
+      operationId: get_build_api_v1_builds__build_id__get
+      parameters:
       - name: build_id
         in: path
         required: true
         schema:
           type: string
-          format: uuid
-    get:
-      summary: Consultar estado del build
-      operationId: getBuild
+          title: Build Id
       responses:
         '200':
+          description: Successful Response
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Build'
-        '404':
-          description: Build no encontrado
-
+                $ref: '#/components/schemas/BuildResponse'
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sites/build:
+    post:
+      summary: Construir Blog
+      operationId: construir_blog_api_v1_sites_build_post
+      parameters:
+      - name: authorization
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authorization
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /api/v1/sites/builds/latest:
+    get:
+      summary: Ultima Construccion
+      operationId: ultima_construccion_api_v1_sites_builds_latest_get
+      parameters:
+      - name: authorization
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Authorization
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
+        '422':
+          description: Validation Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+  /health:
+    get:
+      summary: Health
+      operationId: health_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema: {}
 components:
   schemas:
-    PageCreationPayload:
-      type: object
-      required: [document_id, slug, content_type, frozen_template, canvas_blocks]
-      properties:
-        document_id:
-          type: string
-          format: uuid
-          description: ID del documento en cms-core-api
-        slug:
-          type: string
-          description: Slug único del documento
-        content_type:
-          type: string
-          enum: [DEV_BLOG, LANDING_CV, DEV_DOC, LANDING_GENERIC]
-        frozen_template:
-          type: object
-          description: Copia congelada de la plantilla (layout_structure, metadata_contract, allow_published_edit)
-        canvas_blocks:
-          type: array
-          items:
-            $ref: '#/components/schemas/CanvasBlock'
-        metadata_values:
-          type: object
-          description: Valores de metadatos validados
-        engine_hint:
-          type: string
-          enum: [astro, quarto, hugo]
-          description: Motor preferido; si no se envía, se infiere de content_type
-
-    CanvasBlock:
-      type: object
-      required: [block_id, block_type, order_index, content_payload]
-      properties:
-        block_id:
-          type: string
-          format: uuid
-        block_type:
-          type: string
-          enum: [HEADING, PARAGRAPH, CODE, IMAGE, SECTION, QUOTE]
-        order_index:
-          type: integer
-        content_payload:
-          type: object
-        style_config:
-          type: object
-
-    Page:
-      type: object
-      required: [page_id, document_id, slug, status, created_at]
-      properties:
-        page_id:
-          type: string
-          format: uuid
-        document_id:
-          type: string
-          format: uuid
-        slug:
-          type: string
-        content_type:
-          type: string
-        status:
-          type: string
-          enum: [GENERATING, PUBLISHED, ARCHIVED, FAILED]
-        build_id:
-          type: string
-          format: uuid
-        output_url:
-          type: string
-          format: uri
-          description: URL pública si está PUBLISHED
-        frozen_template_snapshot:
-          type: object
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-
-    Build:
-      type: object
-      required: [build_id, page_id, status, started_at]
+    BuildResponse:
       properties:
         build_id:
           type: string
-          format: uuid
+          title: Build Id
         page_id:
           type: string
-          format: uuid
+          title: Page Id
         engine:
           type: string
-          enum: [astro, quarto, hugo]
+          title: Engine
         status:
           type: string
-          enum: [PENDING, PROCESSING, COMPLETED, FAILED]
+          title: Status
+        error_message:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Error Message
         started_at:
           type: string
-          format: date-time
+          title: Started At
         completed_at:
-          type: string
-          format: date-time
-        error_message:
-          type: string
-
-    PageList:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Completed At
       type: object
+      required:
+      - build_id
+      - page_id
+      - engine
+      - status
+      - started_at
+      title: BuildResponse
+    CanvasBlockSchema:
       properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Page'
-        next_cursor:
+        block_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Block Id
+        block_type:
           type: string
+          title: Block Type
+        order_index:
+          type: integer
+          title: Order Index
+          default: 0
+        content_payload:
+          additionalProperties: true
+          type: object
+          title: Content Payload
+        style_config:
+          anyOf:
+          - additionalProperties: true
+            type: object
+          - type: 'null'
+          title: Style Config
+      type: object
+      required:
+      - block_type
+      - content_payload
+      title: CanvasBlockSchema
+    HTTPValidationError:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationError'
+          type: array
+          title: Detail
+      type: object
+      title: HTTPValidationError
+    IntegrityResponse:
+      properties:
+        page_id:
+          type: string
+          title: Page Id
+        status:
+          type: string
+          title: Status
+        checksum_sha256:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Checksum Sha256
+        size_bytes:
+          anyOf:
+          - type: integer
+          - type: 'null'
+          title: Size Bytes
+        auto_repaired:
+          type: boolean
+          title: Auto Repaired
+          default: false
+        message:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Message
+      type: object
+      required:
+      - page_id
+      - status
+      title: IntegrityResponse
+    PageCreationPayload:
+      properties:
+        page_id:
+          anyOf:
+          - type: string
+            pattern: ^[A-Za-z0-9_-]{1,64}$
+          - type: 'null'
+          title: Page Id
+        document_id:
+          type: string
+          title: Document Id
+        slug:
+          type: string
+          title: Slug
+        content_type:
+          type: string
+          title: Content Type
+          default: DEV_BLOG
+        frozen_template:
+          additionalProperties: true
+          type: object
+          title: Frozen Template
+        canvas_blocks:
+          items:
+            $ref: '#/components/schemas/CanvasBlockSchema'
+          type: array
+          title: Canvas Blocks
+        metadata_values:
+          additionalProperties: true
+          type: object
+          title: Metadata Values
+        engine_hint:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Engine Hint
+        async_mode:
+          type: boolean
+          title: Async Mode
+          default: false
+      type: object
+      required:
+      - document_id
+      - slug
+      title: PageCreationPayload
+    PageResponse:
+      properties:
+        page_id:
+          type: string
+          title: Page Id
+        document_id:
+          type: string
+          title: Document Id
+        slug:
+          type: string
+          title: Slug
+        content_type:
+          type: string
+          title: Content Type
+        status:
+          type: string
+          title: Status
+        build_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Build Id
+        output_url:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Output Url
+        checksum_sha256:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Checksum Sha256
+        engine:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Engine
+        created_at:
+          type: string
+          title: Created At
+      type: object
+      required:
+      - page_id
+      - document_id
+      - slug
+      - content_type
+      - status
+      - created_at
+      title: PageResponse
+    ValidationError:
+      properties:
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Location
+        msg:
+          type: string
+          title: Message
+        type:
+          type: string
+          title: Error Type
+        input:
+          title: Input
+        ctx:
+          type: object
+          title: Context
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      title: ValidationError
+servers:
+- url: http://localhost:8001
+  description: Servidor local

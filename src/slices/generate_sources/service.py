@@ -2,16 +2,11 @@ from typing import Dict, Any, List
 from src.core.entities import SourceBundle, EngineType, CanvasBlock
 from src.core.errors import UnsupportedEngineError
 from .ports import GenerateSourcesPort, SourceTransformerPort, SourceStoragePort
-from .adapters import AstroSourceTransformer, HugoSourceTransformer, QuartoSourceTransformer
 
 class GenerateSourcesService(GenerateSourcesPort):
-    def __init__(self, storage_port: SourceStoragePort):
+    def __init__(self, storage_port: SourceStoragePort, transformers: Dict[EngineType, SourceTransformerPort]):
         self.storage = storage_port
-        self.transformers: Dict[EngineType, SourceTransformerPort] = {
-            EngineType.ASTRO: AstroSourceTransformer(),
-            EngineType.HUGO: HugoSourceTransformer(),
-            EngineType.QUARTO: QuartoSourceTransformer(),
-        }
+        self.transformers = transformers
 
     def _resolve_engine(self, snapshot: Dict[str, Any]) -> EngineType:
         # Check engine_hint
