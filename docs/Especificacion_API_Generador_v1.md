@@ -4,9 +4,9 @@
 
 ## PASO 1 DE 6: Contexto y Objetivo General
 
-**Servicio:** API del Generador (`manudev-generador-api`). Está hecha con FastAPI y parte del generador que nos dio el profesor.
+**Servicio:** API del Generador (`manudev-generador-api`). Está hecha con FastAPI, a partir del generador proporcionado por el profesor.
 
-**Objetivo:** Esta API arma mi blog. Le pide al CMS las entradas publicadas, hace las páginas en HTML y las sube a Vercel. Mientras trabaja se le puede preguntar cómo va. También puede generar una página suelta y revisar que su archivo no se haya dañado, que es lo que ya hacía el proyecto original.
+**Objetivo:** Leer del CMS las entradas publicadas, armar el blog en HTML, subirlo a Vercel e informar cómo va. También genera páginas sueltas y verifica que sus archivos no estén dañados.
 
 **Límites (No hace):**
 
@@ -31,7 +31,7 @@
 
 ## PASO 3 DE 6: Modelado de Datos e Invariantes
 
-Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura y `@` no cambia después de crearse.
+Símbolos: `!` obligatorio, `?` opcional, `#` solo lectura y `@` no cambia después de crearse.
 
 ### Entidad: `Construccion`
 
@@ -49,7 +49,7 @@ Símbolos que uso: `!` obligatorio, `?` opcional, `#` solo lectura y `@` no camb
 | `pages` | Integer | `? #` | Cuántas entradas incluyó |
 | `error` | String | `? #` | Motivo, si falló |
 
-- **Invariante 1:** Siempre se arma el blog completo con lo que esté `PUBLICADO` en ese momento. Por eso, si archivo una entrada, en la siguiente construcción ya no sale.
+- **Invariante 1:** Siempre se arma el blog completo con lo que esté `PUBLICADO` en ese momento. Una entrada archivada ya no sale en la siguiente construcción.
 - **Invariante 2:** Si el CMS o Vercel fallan, el estado pasa a `FALLO` y el motivo queda en `error`.
 - **Invariante 3:** Si empieza otra construcción antes de que termine la anterior, solo se informa la más reciente.
 - **Invariante 4:** `url` y `pages` solo tienen valor cuando el estado es `LISTO`.
@@ -278,33 +278,39 @@ Estas dos rutas no llevan `/api/v1`.
 | **Render** | Soporte (alojamiento planeado) | Mantener encendido el contenedor. Todavía no está desplegado. | 2 |
 | **SQLite y disco local** | Soporte | Guardar las páginas sueltas, sus artefactos y el estado de la última construcción. | 3 |
 
-## Anexo A: Cómo está organizado el código
+## Anexo A: Organización del código
 
-Dejé la arquitectura que ya traía el proyecto, que es hexagonal. Cada función está en su propia carpeta (una rebanada o slice) y no habla directo con la base de datos ni con Vercel. Lo hace por medio de puertos, que son los contratos, y de adaptadores, que son las clases que los cumplen.
+El proyecto usa arquitectura hexagonal: los services se comunican con el exterior por medio de puertos (contratos) y adaptadores (las clases que los cumplen).
 
-- `src/adapters/driving/` recibe las peticiones HTTP. Son como los controllers.
-- `src/slices/*/service.py` tiene la lógica de cada función. Son como los services.
-- `src/slices/*/ports.py` tiene los contratos que usa cada service.
-- `src/adapters/driven/` y `src/slices/*/adapters/` hablan con SQLite, el disco, el CMS y Vercel. Son como los repositories.
-- `src/core/` tiene las entidades y los errores. Son como los models.
-- `src/main.py` decide qué adaptador usa cada puerto.
+| Parte | Carpeta | Responsabilidad | Equivale a |
+|---|---|---|---|
+| Entrada | `src/adapters/driving/` | Recibe la petición HTTP. | Controller |
+| Servicios | `src/slices/*/service.py` | Lógica de cada función. | Service |
+| Puertos | `src/slices/*/ports.py` | Contratos que usan los services. | Interfaz |
+| Salida | `src/adapters/driven/` y `src/slices/*/adapters/` | SQLite, disco, CMS y Vercel. | Repository |
+| Entidades | `src/core/` | Define cómo son los datos. | Model |
+| Armado | `src/main.py` | Conecta cada puerto con su adaptador. | Configuración |
 
-Hay cuatro rebanadas: `sync_cms` arma el blog completo, `generate_sources` escribe los archivos intermedios, `compile_artifact` los convierte a HTML y calcula la huella, y `manage_artifacts` entrega, revisa y repara las páginas.
+| Función (slice) | Qué hace |
+|---|---|
+| `sync_cms` | Arma el blog completo y lo publica. |
+| `generate_sources` | Escribe los archivos intermedios de una página. |
+| `compile_artifact` | Los convierte a HTML y calcula la huella. |
+| `manage_artifacts` | Entrega, verifica y repara las páginas. |
 
-Por ejemplo, cuando publico el blog, `sync_router` recibe la petición y llama a `SyncCmsService`. Ese service pide los datos con `LectorCmsPort`, arma los archivos con `ArmadorPort` y los publica con `PublicadorPort`. Si hay token de Vercel, el último lo cumple `VercelApiAdapter`. Si no hay, lo cumple `CarpetaLocalAdapter`, que deja el blog en una carpeta. El service es el mismo en los dos casos.
+**Tablas (SQLite):** `pages`, `builds` y `artifacts`.
 
-Las tablas de SQLite son `pages`, `builds` y `artifacts`.
+## Anexo B: Diferencias con el proyecto original
 
-## Anexo B: Qué cambió del proyecto original
+| Proyecto original | Lo implementado | Motivo |
+|---|---|---|
+| Genera una página por documento | `sync_cms` arma el blog completo | La portada y el RSS cambian con cada entrada |
+| Los archivos se quedan en el servidor | El blog se sube a Vercel | Para que esté en internet |
+| Los services crean sus adaptadores | Los reciben desde `main.py` | Respetar la arquitectura hexagonal |
+| Una página que falla en segundo plano se queda en `GENERATING` | Pasa a `FAILED` | Saber que falló |
 
-- **Blog completo:** el original recibía un documento y generaba una página. Agregué la rebanada `sync_cms`, que lee todo lo publicado y arma el blog entero, porque la portada y el RSS cambian con cada entrada.
-- **Páginas sueltas:** siguen funcionando, pero el blog no las usa. El blog tiene su propio armado en HTML porque su diseño depende de la plantilla que se elige en el CMS.
-- **Publicación:** antes los archivos se quedaban en el servidor. Ahora el blog se sube a Vercel.
-- **Puertos:** algunos services creaban sus propios adaptadores. Ahora los reciben desde `main.py`.
-- **Error corregido:** si una página fallaba en segundo plano se quedaba en `GENERATING` para siempre. Ahora pasa a `FAILED`.
+**Limitaciones:**
 
-Lo que todavía le falta:
-
-- Los motores `astro`, `hugo` y `quarto` no ejecutan esas herramientas, solo escriben un HTML sencillo con Python.
-- Si el servidor no tiene disco permanente, al reiniciarse se pierden las páginas sueltas y el estado de la última construcción. El blog que ya está en Vercel no se pierde.
+- Los motores `astro`, `hugo` y `quarto` escriben un HTML sencillo con Python, no ejecutan esas herramientas.
+- Sin disco permanente, al reiniciar se pierden las páginas sueltas y el estado de la última construcción. El blog publicado no se pierde.
 - Las rutas de `/pages` y `/builds` no piden token.
